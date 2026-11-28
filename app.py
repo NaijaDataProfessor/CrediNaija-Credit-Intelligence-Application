@@ -2,8 +2,9 @@
 CrediNaija Credit Intelligence
 Streamlit front end for the fitted Logistic Regression pipeline from the CrediNaija notebook.
 
-Expected model artifact:
-    models/credinaija_lr_pipeline.joblib
+Expected model artifact (either location is supported):
+    ./credinaija_lr_pipeline.joblib
+    ./models/credinaija_lr_pipeline.joblib
 
 Run:
     pip install -r requirements.txt
@@ -36,7 +37,12 @@ st.set_page_config(
 )
 
 ROOT = Path(__file__).resolve().parent
-MODEL_PATH = ROOT / "models" / "credinaija_lr_pipeline.joblib"
+
+# Support both the repository-root layout and a dedicated models/ folder.
+MODEL_CANDIDATES = [
+    ROOT / "credinaija_lr_pipeline.joblib",
+    ROOT / "models" / "credinaija_lr_pipeline.joblib",
+]
 
 NAVY = "#10243A"
 NAVY_2 = "#173651"
@@ -183,17 +189,24 @@ STATE_ZONE = {
 }
 
 def load_model():
-    if not MODEL_PATH.exists():
+    model_path = next((path for path in MODEL_CANDIDATES if path.is_file()), None)
+
+    if model_path is None:
+        checked = "\\n".join(f"- `{path}`" for path in MODEL_CANDIDATES)
         return None, (
-            f"Model file not found at `{MODEL_PATH}`. Export "
-            "`credinaija_lr_pipeline.joblib` from your Databricks notebook and place it "
-            "inside the `models/` folder."
+            "Model file not found. Upload `credinaija_lr_pipeline.joblib` beside "
+            "`app.py` or inside `models/`. Checked locations:\\n" + checked
         )
+
     try:
-        model = joblib.load(MODEL_PATH)
-        return model, None
+        loaded_model = joblib.load(model_path)
+        return loaded_model, None
     except Exception as exc:
-        return None, f"Could not load the model artifact: {exc}"
+        return None, (
+            f"Found the model at `{model_path}`, but it could not be loaded. "
+            "Check that the artifact was exported from a compatible scikit-learn "
+            f"environment. Details: {exc}"
+        )
 
 model, model_error = load_model()
 
