@@ -502,8 +502,16 @@ elif page == "Assess an applicant":
         submitted = st.form_submit_button("⚡ Generate credit assessment", use_container_width=True)
 
     if submitted:
-        if model is None:
-            st.error("The trained model is not available. Add the model artifact and restart the app.")
+        if regression_model is None:
+            st.error(
+                regression_error
+                or "The Linear Regression model is unavailable. Check credinaija_regression_model.joblib."
+            )
+        elif classifier_model is None:
+            st.error(
+                classifier_error
+                or "The Logistic Regression classifier is unavailable. Check credinaija_lr_pipeline.joblib."
+            )
         elif income <= 0:
             st.error("Monthly net income must be greater than zero.")
         elif expenses > income + other_income:
