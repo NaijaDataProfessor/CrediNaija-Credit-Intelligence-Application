@@ -1,6 +1,6 @@
 """
 CrediNaija Credit Intelligence
-Streamlit front end for the fitted Logistic Regression pipeline from the CrediNaija notebook.
+Streamlit front end for CrediNaija with adjustable classification threshold and builder attribution.
 
 Expected model artifact (either location is supported):
     ./credinaija_lr_pipeline.joblib
@@ -323,11 +323,38 @@ with st.sidebar:
         label_visibility="visible",
     )
     st.markdown("---")
+    st.markdown("**🎚️ MODEL DECISION THRESHOLD**")
+    decision_threshold = st.slider(
+        "Creditworthy probability cut-off",
+        min_value=0.10,
+        max_value=0.90,
+        value=0.50,
+        step=0.01,
+        format="%.2f",
+        help=(
+            "An applicant is classified as creditworthy when the model probability "
+            "for class 1 is greater than or equal to this threshold. Lower thresholds "
+            "classify more applicants as creditworthy; higher thresholds are stricter."
+        ),
+        key="creditworthy_threshold",
+    )
+    st.caption(f"Current cut-off: {decision_threshold:.0%} probability for class 1")
+    st.markdown("---")
     st.markdown("**🛡️ Secure assessment workspace**")
     st.caption("Demo interface • Synthetic training data")
     st.markdown("---")
-    st.caption("CrediNaija Technologies Limited")
-    st.caption("Smarter lending. Better decisions.")
+    st.caption("A Waterside Tree Limited collaboration")
+    st.caption("Built by Tolulope Emuleomo")
+    st.caption("Naija Data Professor")
+    st.markdown("---")
+    st.markdown("**CONNECT WITH THE BUILDER**")
+    st.markdown(
+        "[LinkedIn](https://www.linkedin.com/in/tolulope-emuleomo-77a231270/)  ·  "
+        "[X](https://x.com/naijadataprof)  ·  "
+        "[Medium](https://medium.com/@dataprofessor_)"
+    )
+    st.caption("✉️ dataprofessor290@gmail.com")
+    st.caption("🌐 watersidetree.com")
 
 # ---------------------------------------------------------------------
 # Header
@@ -550,20 +577,25 @@ elif page == "Assess an applicant":
                 unsafe_allow_html=True,
             )
         with status_col:
-            if result["p_creditworthy"] >= 0.70:
-                decision_text, decision_class = "Favourable model signal", "good"
-                explanation = "The model assigns a higher probability to the creditworthy class."
-            elif result["p_creditworthy"] >= 0.40:
-                decision_text, decision_class = "Manual review suggested", "watch"
-                explanation = "The model signal is not decisive. Review affordability and supporting evidence."
+            is_creditworthy = result["p_creditworthy"] >= decision_threshold
+            if is_creditworthy:
+                decision_text, decision_class = "Predicted: Creditworthy", "good"
+                explanation = (
+                    f"The class-1 probability ({result['p_creditworthy']:.1%}) meets or "
+                    f"exceeds your selected {decision_threshold:.0%} threshold."
+                )
             else:
-                decision_text, decision_class = "Elevated risk signal", "risk"
-                explanation = "The model assigns a lower probability to the creditworthy class."
+                decision_text, decision_class = "Predicted: Not creditworthy", "risk"
+                explanation = (
+                    f"The class-1 probability ({result['p_creditworthy']:.1%}) is below "
+                    f"your selected {decision_threshold:.0%} threshold."
+                )
             st.markdown(
-                f'<div class="result-card"><div class="metric-label">DECISION SUPPORT INDICATOR</div>'
+                f'<div class="result-card"><div class="metric-label">MODEL CLASSIFICATION</div>'
                 f'<h2 style="color:{NAVY};margin:12px 0;">{decision_text}</h2>'
                 f'<span class="pill {decision_class}">Decision support only</span>'
-                f'<p class="subtle" style="margin-top:12px;">{explanation}</p></div>',
+                f'<p class="subtle" style="margin-top:12px;">{explanation}</p>'
+                f'<p class="subtle">Adjust the threshold in the left sidebar to change this classification.</p></div>',
                 unsafe_allow_html=True,
             )
 
@@ -591,6 +623,12 @@ elif page == "Assess an applicant":
             "credit_score_illustrative": result["credit_score"],
             "score_band_illustrative": result["band"],
             "model_probability_creditworthy": round(result["p_creditworthy"], 4),
+            "decision_threshold": round(decision_threshold, 4),
+            "predicted_class": int(result["p_creditworthy"] >= decision_threshold),
+            "predicted_class_label": (
+                "Creditworthy" if result["p_creditworthy"] >= decision_threshold
+                else "Not creditworthy"
+            ),
             "model_probability_default_proxy": round(result["p_default"], 4),
             **r,
         }])
@@ -625,6 +663,31 @@ elif page == "About the model":
         """,
         unsafe_allow_html=True,
     )
+    st.markdown("#### Decision threshold")
+    st.info(
+        "The decision threshold is adjustable from 10% to 90% in the left sidebar. "
+        "The app compares the model's class-1 probability (creditworthy) with that "
+        "cut-off. A higher threshold is stricter; a lower threshold is more permissive. "
+        "Select the threshold using validation data and the relative costs of false "
+        "approvals and false declines, not by choosing a number solely to improve accuracy."
+    )
+
+    st.markdown("#### Product ownership & collaboration")
+    st.markdown(
+        """
+        **Application:** CrediNaija Credit Intelligence  
+        **Builder:** Tolulope Emuleomo  
+        **Professional brand:** Naija Data Professor  
+        **Collaboration:** Waterside Tree Limited  
+        **Website:** [watersidetree.com](https://watersidetree.com)  
+        **Email:** dataprofessor290@gmail.com  
+
+        **Connect:** [LinkedIn](https://www.linkedin.com/in/tolulope-emuleomo-77a231270/) ·
+        [X](https://x.com/naijadataprof) ·
+        [Medium](https://medium.com/@dataprofessor_)
+        """
+    )
+
     st.markdown("#### Model deployment checklist")
     checklist = [
         "Export the fitted `lr_pipeline` from Databricks as a Joblib artifact.",
@@ -643,7 +706,9 @@ elif page == "About the model":
     )
 
 st.markdown(
-    '<div class="footer">© CrediNaija Technologies Limited · Credit intelligence demonstration · '
-    'Built for responsible decision support</div>',
+    '<div class="footer">CrediNaija Credit Intelligence · Built by Tolulope Emuleomo '
+    '(Naija Data Professor) in collaboration with Waterside Tree Limited · '
+    '<a href="https://watersidetree.com" target="_blank">watersidetree.com</a> · '
+    '<a href="mailto:dataprofessor290@gmail.com">Contact</a></div>',
     unsafe_allow_html=True,
 )
