@@ -2,9 +2,10 @@
 CrediNaija Credit Intelligence
 Streamlit front end for CrediNaija with adjustable classification threshold and builder attribution.
 
-Expected model artifact (either location is supported):
+Expected model artifacts (either location is supported):
     ./credinaija_lr_pipeline.joblib
-    ./models/credinaija_lr_pipeline.joblib
+    ./credinaija_regression_model.joblib
+    ./models/<artifact>.joblib
 
 Run:
     pip install -r requirements.txt
@@ -39,9 +40,13 @@ st.set_page_config(
 ROOT = Path(__file__).resolve().parent
 
 # Support both the repository-root layout and a dedicated models/ folder.
-MODEL_CANDIDATES = [
+CLASSIFIER_MODEL_CANDIDATES = [
     ROOT / "credinaija_lr_pipeline.joblib",
     ROOT / "models" / "credinaija_lr_pipeline.joblib",
+]
+REGRESSION_MODEL_CANDIDATES = [
+    ROOT / "credinaija_regression_model.joblib",
+    ROOT / "models" / "credinaija_regression_model.joblib",
 ]
 
 NAVY = "#071321"
@@ -211,6 +216,9 @@ FEATURES = [
     "loan_to_annual_income_ratio",
 ]
 
+# Linear Regression predicts bureau_score from the remaining applicant predictors.
+REGRESSION_FEATURES = [feature for feature in FEATURES if feature != "bureau_score"]
+
 CATEGORIES = {
     "state": [
         "Lagos", "Oyo", "Ogun", "FCT", "Rivers", "Kano", "Kaduna", "Enugu",
@@ -250,27 +258,29 @@ STATE_ZONE = {
     "Borno":"North East","Yobe":"North East","Adamawa":"North East","Taraba":"North East"
 }
 
-def load_model():
-    model_path = next((path for path in MODEL_CANDIDATES if path.is_file()), None)
-
+def load_artifact(candidates, artifact_label):
+    model_path = next((path for path in candidates if path.is_file()), None)
     if model_path is None:
-        checked = "\\n".join(f"- `{path}`" for path in MODEL_CANDIDATES)
+        checked = "\\n".join(f"- `{path}`" for path in candidates)
         return None, (
-            "Model file not found. Upload `credinaija_lr_pipeline.joblib` beside "
-            "`app.py` or inside `models/`. Checked locations:\\n" + checked
+            f"{artifact_label} file not found. Upload the expected `.joblib` file "
+            f"beside `app.py` or inside `models/`. Checked locations:\\n{checked}"
         )
-
     try:
-        loaded_model = joblib.load(model_path)
-        return loaded_model, None
+        return joblib.load(model_path), None
     except Exception as exc:
         return None, (
-            f"Found the model at `{model_path}`, but it could not be loaded. "
-            "Check that the artifact was exported from a compatible scikit-learn "
-            f"environment. Details: {exc}"
+            f"Found {artifact_label} at `{model_path}`, but it could not be loaded. "
+            f"Check scikit-learn version compatibility. Details: {exc}"
         )
 
-model, model_error = load_model()
+
+classifier_model, classifier_error = load_artifact(
+    CLASSIFIER_MODEL_CANDIDATES, "Creditworthiness classifier"
+)
+regression_model, regression_error = load_artifact(
+    REGRESSION_MODEL_CANDIDATES, "Credit score regression model"
+)
 
 def naira(value):
     return f"₦{value:,.0f}"
@@ -371,8 +381,10 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-if model_error:
-    st.warning(model_error)
+if classifier_error:
+    st.warning(classifier_error)
+if regression_error:
+    st.warning(regression_error)
 
 if page == "Overview":
     st.markdown('<div class="section-title">Your credit intelligence workspace</div>', unsafe_allow_html=True)
@@ -454,7 +466,7 @@ elif page == "Assess an applicant":
             mobile = st.selectbox("Mobile money usage", CATEGORIES["mobile_money_usage"], index=1)
             digital_history = st.selectbox("Digital repayment history", CATEGORIES["digital_repayment_history"], index=0)
             previous_loans = st.number_input("Previous loans", 0, 100, 2)
-            bureau_score = st.number_input("Existing bureau score", 300, 850, 650)
+            st.info("CrediNaija will estimate the applicant’s bureau-style credit score using Linear Regression.")
 
         st.markdown("---")
         st.markdown("#### 💳 Income, expenses and banking activity")
@@ -523,7 +535,6 @@ elif page == "Assess an applicant":
                 "missed_payments_last_12m": int(missed_payments),
                 "previous_default_flag": int(previous_default),
                 "credit_utilization_ratio": float(credit_util),
-                "bureau_score": int(bureau_score),
                 "credit_history_months": int(credit_history),
                 "loan_amount_requested_ngn": int(loan_amount),
                 "loan_term_months": int(loan_term),
@@ -533,17 +544,40 @@ elif page == "Assess an applicant":
                 "guarantor_available": guarantor,
                 "loan_to_annual_income_ratio": round(loan_amount / (total_income * 12), 3),
             }
-            applicant = pd.DataFrame([row], columns=FEATURES)
 
             try:
-                p_creditworthy = get_class_one_probability(model, applicant)
+                if regression_model is None:
+                    raise RuntimeError(
+                        "Linear Regression model is missing. Upload "
+                        "credinaija_regression_model.joblib beside app.py or inside models/."
+                    )
+                if classifier_model is None:
+                    raise RuntimeError(
+                        "Creditworthiness classifier is missing. Upload "
+                        "credinaija_lr_pipeline.joblib beside app.py or inside models/."
+                    )
+
+                # Stage 1: estimate bureau_score using the Linear Regression pipeline.
+                regression_input = pd.DataFrame(
+                    [{feature: row[feature] for feature in REGRESSION_FEATURES}],
+                    columns=REGRESSION_FEATURES,
+                )
+                raw_score = float(regression_model.predict(regression_input)[0])
+                predicted_bureau_score = int(np.clip(round(raw_score), 300, 850))
+
+                # Stage 2: use the estimated bureau_score in the creditworthiness classifier.
+                row["bureau_score"] = predicted_bureau_score
+                applicant = pd.DataFrame([row], columns=FEATURES)
+
+                p_creditworthy = get_class_one_probability(classifier_model, applicant)
                 p_default = 1.0 - p_creditworthy
-                # Illustrative conversion only; not a bureau score or calibrated PD score.
-                credit_score = int(np.clip(round(300 + 550 * p_creditworthy), 300, 850))
+
+                credit_score = predicted_bureau_score
                 band, band_class = score_band(credit_score)
 
                 st.session_state["last_assessment"] = {
                     "credit_score": credit_score,
+                    "raw_predicted_bureau_score": raw_score,
                     "band": band,
                     "band_class": band_class,
                     "p_creditworthy": p_creditworthy,
@@ -563,10 +597,10 @@ elif page == "Assess an applicant":
         score_col, probability_col, status_col = st.columns([1, 1, 1.2])
         with score_col:
             st.markdown(
-                f'<div class="result-card"><div class="metric-label">ILLUSTRATIVE CREDIT SCORE</div>'
+                f'<div class="result-card"><div class="metric-label">PREDICTED CREDIT SCORE · LINEAR REGRESSION</div>'
                 f'<div class="score">{result["credit_score"]}</div>'
                 f'<span class="pill {result["band_class"]}">{result["band"]}</span>'
-                f'<p class="subtle" style="margin-top:12px;">Proposed 300–850 demonstration scale</p></div>',
+                f'<p class="subtle" style="margin-top:12px;">Predicted bureau-style score, bounded to 300–850 for display</p></div>',
                 unsafe_allow_html=True,
             )
         with probability_col:
@@ -620,8 +654,9 @@ elif page == "Assess an applicant":
         )
 
         report = pd.DataFrame([{
-            "credit_score_illustrative": result["credit_score"],
-            "score_band_illustrative": result["band"],
+            "predicted_bureau_score_linear_regression": result["credit_score"],
+            "raw_regression_prediction_before_display_clipping": round(result["raw_predicted_bureau_score"], 2),
+            "predicted_score_band_illustrative": result["band"],
             "model_probability_creditworthy": round(result["p_creditworthy"], 4),
             "decision_threshold": round(decision_threshold, 4),
             "predicted_class": int(result["p_creditworthy"] >= decision_threshold),
@@ -649,12 +684,15 @@ elif page == "About the model":
     st.markdown(
         """
         <div class="metric-card">
-          <h3 style="color:#10243A;margin-top:0;">Model reflected in the uploaded notebook</h3>
-          <p class="subtle">Logistic Regression inside a scikit-learn Pipeline. The pipeline includes
-          numeric median imputation and standardisation, plus categorical most-frequent imputation
-          and ordinal encoding with unknown categories handled as -1.</p>
-          <p class="subtle"><b>Target:</b> <code>creditworthy</code> — 1 represents creditworthy and
-          0 represents not creditworthy.</p>
+          <h3 style="color:#10243A;margin-top:0;">Two-stage credit intelligence models</h3>
+          <p class="subtle"><b>Stage 1 — Linear Regression:</b> predicts <code>bureau_score</code>
+          from applicant and loan predictors, excluding bureau_score itself.</p>
+          <p class="subtle"><b>Stage 2 — Logistic Regression:</b> receives the predicted bureau score
+          and remaining applicant features to estimate <code>creditworthy</code> probability
+          (1 = creditworthy, 0 = not creditworthy).</p>
+          <p class="subtle"><b>Regression test metrics from your notebook:</b> MAE 44.02,
+          RMSE 55.30 and R² 0.350. This indicates substantial prediction error and requires
+          further validation and improvement before any operational lending use.</p>
           <p class="subtle"><b>Training approach:</b> 70/30 train-test split, followed by
           RandomUnderSampler on the training partition only.</p>
           <p class="subtle"><b>Excluded columns:</b> <code>default_probability_simulated</code>,
@@ -690,7 +728,9 @@ elif page == "About the model":
 
     st.markdown("#### Model deployment checklist")
     checklist = [
-        "Export the fitted `lr_pipeline` from Databricks as a Joblib artifact.",
+        "Export the fitted Logistic Regression classifier as `credinaija_lr_pipeline.joblib`.",
+        "Export the fitted Linear Regression pipeline as `credinaija_regression_model.joblib`.",
+        "Confirm the regression model uses all applicant predictors except `bureau_score`.",
         "Keep the exact feature names and data types used during model training.",
         "Validate probability calibration on a representative, untouched sample.",
         "Assess false approvals and false declines at an agreed operating threshold.",
