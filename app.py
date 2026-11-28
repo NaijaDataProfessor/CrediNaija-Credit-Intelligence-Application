@@ -1,0 +1,574 @@
+"""
+CrediNaija Credit Intelligence
+Streamlit front end for the fitted Logistic Regression pipeline from the CrediNaija notebook.
+
+Expected model artifact:
+    models/credinaija_lr_pipeline.joblib
+
+Run:
+    pip install -r requirements.txt
+    streamlit run app.py
+
+Important:
+- The model was trained on synthetic data and is for demonstration/portfolio use only.
+- The notebook trains the Logistic Regression pipeline to predict `creditworthy` (1 = yes).
+- Do not use this demo to make real lending decisions.
+"""
+
+from pathlib import Path
+import warnings
+
+import joblib
+import numpy as np
+import pandas as pd
+import streamlit as st
+
+warnings.filterwarnings("ignore")
+
+# ---------------------------------------------------------------------
+# Page configuration and theme
+# ---------------------------------------------------------------------
+st.set_page_config(
+    page_title="CrediNaija | Credit Intelligence",
+    page_icon="🇳🇬",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+ROOT = Path(__file__).resolve().parent
+MODEL_PATH = ROOT / "models" / "credinaija_lr_pipeline.joblib"
+
+NAVY = "#10243A"
+NAVY_2 = "#173651"
+TEAL = "#13B8A6"
+MINT = "#DDF7F2"
+INK = "#172B3A"
+MUTED = "#66788A"
+BG = "#F4F7FA"
+WHITE = "#FFFFFF"
+AMBER = "#F4B544"
+RED = "#D95D5D"
+
+st.markdown(
+    f"""
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
+    html, body, [class*="css"] {{ font-family: 'DM Sans', sans-serif; }}
+    .stApp {{ background: {BG}; color: {INK}; }}
+    [data-testid="stSidebar"] {{ background: {NAVY}; }}
+    [data-testid="stSidebar"] * {{ color: #F5FAFC !important; }}
+    [data-testid="stSidebar"] .stRadio label {{ color: #E5F0F5 !important; }}
+    .block-container {{ padding-top: 1.5rem; padding-bottom: 2.5rem; max-width: 1440px; }}
+    .hero {{
+        background: linear-gradient(110deg, rgba(16,36,58,.98) 0%, rgba(23,54,81,.92) 58%, rgba(19,184,166,.78) 100%),
+                    url('https://images.unsplash.com/photo-1563013544-824ae1b704d3?auto=format&fit=crop&w=1800&q=85');
+        background-size: cover; background-position: center;
+        border-radius: 22px; padding: 34px 38px; color: white;
+        min-height: 220px; box-shadow: 0 12px 34px rgba(16,36,58,.14);
+    }}
+    .hero h1 {{ color: white; font-size: 2.25rem; font-weight: 800; margin: 0 0 8px 0; }}
+    .hero p {{ color: #D7E8EF; font-size: 1rem; max-width: 680px; margin: 0; }}
+    .eyebrow {{ color: #8CE6D9; font-size: .75rem; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }}
+    .metric-card {{
+        background: {WHITE}; border: 1px solid #E5EBF0; border-radius: 16px;
+        padding: 18px 20px; box-shadow: 0 4px 16px rgba(20,45,65,.04);
+        min-height: 112px;
+    }}
+    .metric-label {{ color: {MUTED}; font-size: .82rem; font-weight: 600; }}
+    .metric-value {{ color: {NAVY}; font-size: 1.65rem; font-weight: 800; margin-top: 5px; }}
+    .metric-note {{ color: {MUTED}; font-size: .76rem; margin-top: 3px; }}
+    .section-title {{ color: {NAVY}; font-size: 1.18rem; font-weight: 800; margin: 8px 0 12px 0; }}
+    .subtle {{ color: {MUTED}; font-size: .88rem; }}
+    .result-card {{
+        border-radius: 18px; padding: 24px; background: white;
+        border: 1px solid #E5EBF0; box-shadow: 0 8px 24px rgba(20,45,65,.06);
+    }}
+    .score {{ font-size: 3rem; line-height: 1.1; font-weight: 800; color: {NAVY}; }}
+    .pill {{ display:inline-block; padding:6px 12px; border-radius:30px; font-weight:700; font-size:.78rem; }}
+    .good {{ background:#DDF7EA; color:#147A4B; }}
+    .watch {{ background:#FFF2D7; color:#946200; }}
+    .risk {{ background:#FCE5E5; color:#A93232; }}
+    div.stButton > button, div.stFormSubmitButton > button {{
+        background: {TEAL}; color: white; border: 0; border-radius: 10px;
+        padding: .65rem 1.2rem; font-weight: 700; min-height: 44px;
+    }}
+    div.stButton > button:hover, div.stFormSubmitButton > button:hover {{
+        background: #0E9F91; color: white; border: 0;
+    }}
+    div[data-testid="stForm"] {{
+        background: white; padding: 22px; border: 1px solid #E5EBF0;
+        border-radius: 18px; box-shadow: 0 4px 18px rgba(20,45,65,.04);
+    }}
+    .footer {{ color: #8291A0; font-size: .75rem; text-align:center; padding: 22px 0 4px; }}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# ---------------------------------------------------------------------
+# Exact input schema used by the notebook (target and leakage fields omitted)
+# ---------------------------------------------------------------------
+FEATURES = [
+    "customer_age",
+    "state",
+    "geopolitical_zone",
+    "residential_area_type",
+    "education_level",
+    "employment_type",
+    "employment_years",
+    "monthly_net_income_ngn",
+    "other_monthly_income_ngn",
+    "monthly_living_expenses_ngn",
+    "existing_monthly_debt_repayment_ngn",
+    "debt_to_income_ratio",
+    "banking_relationship_years",
+    "bank_account_age_months",
+    "average_monthly_transactions",
+    "average_monthly_balance_ngn",
+    "mobile_money_usage",
+    "digital_repayment_history",
+    "number_of_previous_loans",
+    "late_payments_last_12m",
+    "missed_payments_last_12m",
+    "previous_default_flag",
+    "credit_utilization_ratio",
+    "bureau_score",
+    "credit_history_months",
+    "loan_amount_requested_ngn",
+    "loan_term_months",
+    "annual_interest_rate_percent",
+    "loan_purpose",
+    "collateral_type",
+    "guarantor_available",
+    "loan_to_annual_income_ratio",
+]
+
+CATEGORIES = {
+    "state": [
+        "Lagos", "Oyo", "Ogun", "FCT", "Rivers", "Kano", "Kaduna", "Enugu",
+        "Anambra", "Delta", "Edo", "Abia", "Imo", "Akwa Ibom", "Cross River",
+        "Plateau", "Nasarawa", "Kwara", "Osun", "Ondo", "Ekiti", "Benue",
+        "Niger", "Borno", "Sokoto", "Katsina", "Jigawa", "Bauchi", "Gombe",
+        "Yobe", "Adamawa", "Taraba", "Kebbi", "Zamfara", "Ebonyi", "Bayelsa",
+    ],
+    "geopolitical_zone": [
+        "North Central", "North East", "North West", "South East", "South South", "South West"
+    ],
+    "residential_area_type": ["Urban", "Peri-urban", "Rural"],
+    "education_level": ["Primary", "Secondary", "OND/NCE", "HND/Bachelor", "Postgraduate"],
+    "employment_type": [
+        "Salaried - Private", "Salaried - Public", "Self-employed",
+        "Trader/Merchant", "Gig/Contract", "Unemployed"
+    ],
+    "mobile_money_usage": ["Low", "Medium", "High"],
+    "digital_repayment_history": ["No history", "Good", "Mixed", "Poor"],
+    "loan_purpose": [
+        "Business working capital", "Emergency expense", "Education", "Medical",
+        "Household needs", "Rent", "Asset purchase", "Debt consolidation"
+    ],
+    "collateral_type": ["None", "Vehicle", "Property", "Salary domiciliation", "Other"],
+    "guarantor_available": ["No", "Yes"],
+}
+
+STATE_ZONE = {
+    "Lagos":"South West","Oyo":"South West","Ogun":"South West","Osun":"South West",
+    "Ondo":"South West","Ekiti":"South West","FCT":"North Central","Kwara":"North Central",
+    "Plateau":"North Central","Nasarawa":"North Central","Benue":"North Central","Niger":"North Central",
+    "Rivers":"South South","Delta":"South South","Edo":"South South","Akwa Ibom":"South South",
+    "Cross River":"South South","Bayelsa":"South South","Enugu":"South East","Anambra":"South East",
+    "Abia":"South East","Imo":"South East","Ebonyi":"South East","Kano":"North West",
+    "Kaduna":"North West","Sokoto":"North West","Katsina":"North West","Jigawa":"North West",
+    "Kebbi":"North West","Zamfara":"North West","Bauchi":"North East","Gombe":"North East",
+    "Borno":"North East","Yobe":"North East","Adamawa":"North East","Taraba":"North East"
+}
+
+def load_model():
+    if not MODEL_PATH.exists():
+        return None, (
+            f"Model file not found at `{MODEL_PATH}`. Export "
+            "`credinaija_lr_pipeline.joblib` from your Databricks notebook and place it "
+            "inside the `models/` folder."
+        )
+    try:
+        model = joblib.load(MODEL_PATH)
+        return model, None
+    except Exception as exc:
+        return None, f"Could not load the model artifact: {exc}"
+
+model, model_error = load_model()
+
+def naira(value):
+    return f"₦{value:,.0f}"
+
+def score_band(score):
+    if score >= 750:
+        return "Excellent", "good"
+    if score >= 700:
+        return "Very good", "good"
+    if score >= 650:
+        return "Good", "good"
+    if score >= 600:
+        return "Fair", "watch"
+    if score >= 500:
+        return "Poor", "risk"
+    return "Very poor", "risk"
+
+def get_class_one_probability(pipeline, frame):
+    """Return probability for target class 1 regardless of estimator class ordering."""
+    probabilities = pipeline.predict_proba(frame)
+    classes = list(pipeline.classes_)
+    if 1 not in classes:
+        raise ValueError("The fitted model does not contain target class 1.")
+    return float(probabilities[0, classes.index(1)])
+
+# ---------------------------------------------------------------------
+# Sidebar navigation
+# ---------------------------------------------------------------------
+with st.sidebar:
+    st.markdown(
+        f"""
+        <div style="padding:10px 4px 24px 4px;">
+            <div style="display:flex;align-items:center;gap:11px;">
+                <div style="background:{TEAL};width:44px;height:44px;border-radius:13px;
+                            display:flex;align-items:center;justify-content:center;font-size:24px;">
+                    🏦
+                </div>
+                <div>
+                    <div style="font-size:1.28rem;font-weight:800;line-height:1.1;">CrediNaija</div>
+                    <div style="font-size:.65rem;letter-spacing:.13em;color:#8CE6D9;">CREDIT INTELLIGENCE</div>
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    page = st.radio(
+        "WORKSPACE",
+        ["Overview", "Assess an applicant", "About the model"],
+        label_visibility="visible",
+    )
+    st.markdown("---")
+    st.markdown("**🛡️ Secure assessment workspace**")
+    st.caption("Demo interface • Synthetic training data")
+    st.markdown("---")
+    st.caption("CrediNaija Technologies Limited")
+    st.caption("Smarter lending. Better decisions.")
+
+# ---------------------------------------------------------------------
+# Header
+# ---------------------------------------------------------------------
+st.markdown(
+    """
+    <div class="hero">
+      <div class="eyebrow">NIGERIA • CREDIT RISK • DECISION INTELLIGENCE</div>
+      <h1>Make every lending decision count.</h1>
+      <p>Assess applicant creditworthiness with a consistent, data-driven view of
+      income, repayment behaviour, existing obligations and loan affordability.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+if model_error:
+    st.warning(model_error)
+
+if page == "Overview":
+    st.markdown('<div class="section-title">Your credit intelligence workspace</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<p class="subtle">A decision-support interface for reviewing a customer profile and '
+        'estimating the likelihood of meeting repayment obligations.</p>',
+        unsafe_allow_html=True,
+    )
+    a, b, c, d = st.columns(4)
+    cards = [
+        (a, "🎯", "Credit score", "300–850", "Illustrative score scale"),
+        (b, "🧠", "Risk prediction", "AI-assisted", "Logistic Regression pipeline"),
+        (c, "📊", "Input dimensions", "32", "Applicant and loan attributes"),
+        (d, "🇳🇬", "Market context", "Nigeria", "NGN-denominated assessment"),
+    ]
+    for col, icon, label, value, note in cards:
+        with col:
+            st.markdown(
+                f'<div class="metric-card"><div class="metric-label">{icon} &nbsp;{label}</div>'
+                f'<div class="metric-value">{value}</div><div class="metric-note">{note}</div></div>',
+                unsafe_allow_html=True,
+            )
+    st.markdown("")
+    left, right = st.columns([1.2, 0.8], gap="large")
+    with left:
+        st.markdown('<div class="section-title">A clearer view of borrower risk</div>', unsafe_allow_html=True)
+        st.markdown(
+            """
+            <div class="metric-card" style="min-height:220px;">
+              <h3 style="color:#10243A;margin-top:0;">Built around the lending journey</h3>
+              <p class="subtle">Review customer affordability, understand repayment history,
+              estimate creditworthiness and support a consistent credit review process.</p>
+              <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:18px;">
+                <span class="pill good">✓ Applicant profile</span>
+                <span class="pill good">✓ Affordability signals</span>
+                <span class="pill watch">◷ Risk review</span>
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with right:
+        st.markdown('<div class="section-title">Quick start</div>', unsafe_allow_html=True)
+        st.info("Open **Assess an applicant** to enter a sample applicant profile and generate a prediction.")
+        st.caption("The model artifact must be placed in `models/credinaija_lr_pipeline.joblib`.")
+        if st.button("Go to applicant assessment", use_container_width=True):
+            st.session_state["page_jump"] = True
+            st.rerun()
+
+    st.markdown('<div class="section-title">Responsible use</div>', unsafe_allow_html=True)
+    st.warning(
+        "This is a portfolio demonstration trained on synthetic data. Its predictions and "
+        "illustrative score bands are not validated for live credit decisions. Do not use "
+        "the output as the sole basis for approving, pricing or declining a loan."
+    )
+
+elif page == "Assess an applicant":
+    st.markdown('<div class="section-title">New applicant assessment</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<p class="subtle">Enter the applicant and requested loan details. '
+        'Fields are aligned to the feature schema used in the notebook.</p>',
+        unsafe_allow_html=True,
+    )
+
+    with st.form("applicant_form", clear_on_submit=False):
+        st.markdown("#### 👤 Applicant profile")
+        p1, p2, p3 = st.columns(3)
+        with p1:
+            age = st.number_input("Age (years)", 18, 100, 34)
+            state = st.selectbox("State of residence", CATEGORIES["state"], index=0)
+            area = st.selectbox("Residential area", CATEGORIES["residential_area_type"])
+            education = st.selectbox("Education level", CATEGORIES["education_level"], index=3)
+        with p2:
+            employment = st.selectbox("Employment type", CATEGORIES["employment_type"], index=0)
+            employment_years = st.number_input("Years in employment/business", 0.0, 50.0, 4.0, 0.5)
+            bank_years = st.number_input("Banking relationship (years)", 0, 50, 5)
+            account_months = st.number_input("Bank account age (months)", 1, 600, 48)
+        with p3:
+            mobile = st.selectbox("Mobile money usage", CATEGORIES["mobile_money_usage"], index=1)
+            digital_history = st.selectbox("Digital repayment history", CATEGORIES["digital_repayment_history"], index=0)
+            previous_loans = st.number_input("Previous loans", 0, 100, 2)
+            bureau_score = st.number_input("Existing bureau score", 300, 850, 650)
+
+        st.markdown("---")
+        st.markdown("#### 💳 Income, expenses and banking activity")
+        f1, f2, f3 = st.columns(3)
+        with f1:
+            income = st.number_input("Monthly net income (₦)", 15000, 100000000, 250000, 5000, format="%d")
+            other_income = st.number_input("Other monthly income (₦)", 0, 50000000, 20000, 5000, format="%d")
+            expenses = st.number_input("Monthly living expenses (₦)", 0, 100000000, 130000, 5000, format="%d")
+        with f2:
+            existing_debt = st.number_input("Existing monthly debt repayment (₦)", 0, 100000000, 30000, 5000, format="%d")
+            avg_balance = st.number_input("Average monthly account balance (₦)", 0, 100000000, 180000, 5000, format="%d")
+            transactions = st.number_input("Average monthly transactions", 0, 10000, 35)
+        with f3:
+            late_payments = st.number_input("Late payments in last 12 months", 0, 100, 0)
+            missed_payments = st.number_input("Missed payments in last 12 months", 0, 100, 0)
+            previous_default = st.selectbox("Previous default recorded?", [0, 1], format_func=lambda x: "No" if x == 0 else "Yes")
+            credit_util = st.slider("Credit utilisation ratio", 0.0, 1.0, 0.25, 0.01)
+            credit_history = st.number_input("Credit history (months)", 0, 600, 36)
+
+        st.markdown("---")
+        st.markdown("#### 🏦 Loan request")
+        l1, l2, l3 = st.columns(3)
+        with l1:
+            loan_amount = st.number_input("Loan amount requested (₦)", 20000, 100000000, 500000, 5000, format="%d")
+            loan_term = st.selectbox("Loan term (months)", [1, 3, 6, 9, 12, 18, 24, 36], index=4)
+        with l2:
+            interest_rate = st.number_input("Annual interest rate (%)", 0.0, 100.0, 29.0, 0.5)
+            purpose = st.selectbox("Loan purpose", CATEGORIES["loan_purpose"], index=0)
+        with l3:
+            collateral = st.selectbox("Collateral type", CATEGORIES["collateral_type"])
+            guarantor = st.selectbox("Guarantor available?", CATEGORIES["guarantor_available"])
+
+        submitted = st.form_submit_button("⚡ Generate credit assessment", use_container_width=True)
+
+    if submitted:
+        if model is None:
+            st.error("The trained model is not available. Add the model artifact and restart the app.")
+        elif income <= 0:
+            st.error("Monthly net income must be greater than zero.")
+        elif expenses > income + other_income:
+            st.error("Please review the income and expense values: monthly expenses exceed declared total income.")
+        else:
+            total_income = income + other_income
+            zone = STATE_ZONE.get(state, "South West")
+            row = {
+                "customer_age": int(age),
+                "state": state,
+                "geopolitical_zone": zone,
+                "residential_area_type": area,
+                "education_level": education,
+                "employment_type": employment,
+                "employment_years": float(employment_years),
+                "monthly_net_income_ngn": int(income),
+                "other_monthly_income_ngn": int(other_income),
+                "monthly_living_expenses_ngn": int(expenses),
+                "existing_monthly_debt_repayment_ngn": int(existing_debt),
+                "debt_to_income_ratio": round(existing_debt / income, 3),
+                "banking_relationship_years": int(bank_years),
+                "bank_account_age_months": int(account_months),
+                "average_monthly_transactions": int(transactions),
+                "average_monthly_balance_ngn": int(avg_balance),
+                "mobile_money_usage": mobile,
+                "digital_repayment_history": digital_history,
+                "number_of_previous_loans": int(previous_loans),
+                "late_payments_last_12m": int(late_payments),
+                "missed_payments_last_12m": int(missed_payments),
+                "previous_default_flag": int(previous_default),
+                "credit_utilization_ratio": float(credit_util),
+                "bureau_score": int(bureau_score),
+                "credit_history_months": int(credit_history),
+                "loan_amount_requested_ngn": int(loan_amount),
+                "loan_term_months": int(loan_term),
+                "annual_interest_rate_percent": float(interest_rate),
+                "loan_purpose": purpose,
+                "collateral_type": collateral,
+                "guarantor_available": guarantor,
+                "loan_to_annual_income_ratio": round(loan_amount / (total_income * 12), 3),
+            }
+            applicant = pd.DataFrame([row], columns=FEATURES)
+
+            try:
+                p_creditworthy = get_class_one_probability(model, applicant)
+                p_default = 1.0 - p_creditworthy
+                # Illustrative conversion only; not a bureau score or calibrated PD score.
+                credit_score = int(np.clip(round(300 + 550 * p_creditworthy), 300, 850))
+                band, band_class = score_band(credit_score)
+
+                st.session_state["last_assessment"] = {
+                    "credit_score": credit_score,
+                    "band": band,
+                    "band_class": band_class,
+                    "p_creditworthy": p_creditworthy,
+                    "p_default": p_default,
+                    "row": row,
+                }
+            except Exception as exc:
+                st.error(
+                    "The model could not score this applicant. Check that the deployed model "
+                    f"was trained with the exact feature schema shown in the notebook. Details: {exc}"
+                )
+
+    result = st.session_state.get("last_assessment")
+    if result:
+        st.markdown("---")
+        st.markdown('<div class="section-title">Assessment result</div>', unsafe_allow_html=True)
+        score_col, probability_col, status_col = st.columns([1, 1, 1.2])
+        with score_col:
+            st.markdown(
+                f'<div class="result-card"><div class="metric-label">ILLUSTRATIVE CREDIT SCORE</div>'
+                f'<div class="score">{result["credit_score"]}</div>'
+                f'<span class="pill {result["band_class"]}">{result["band"]}</span>'
+                f'<p class="subtle" style="margin-top:12px;">Proposed 300–850 demonstration scale</p></div>',
+                unsafe_allow_html=True,
+            )
+        with probability_col:
+            st.markdown(
+                f'<div class="result-card"><div class="metric-label">MODEL ESTIMATE: CREDITWORTHY</div>'
+                f'<div class="score">{result["p_creditworthy"]:.1%}</div>'
+                f'<p class="subtle">Model probability for class 1</p></div>',
+                unsafe_allow_html=True,
+            )
+        with status_col:
+            if result["p_creditworthy"] >= 0.70:
+                decision_text, decision_class = "Favourable model signal", "good"
+                explanation = "The model assigns a higher probability to the creditworthy class."
+            elif result["p_creditworthy"] >= 0.40:
+                decision_text, decision_class = "Manual review suggested", "watch"
+                explanation = "The model signal is not decisive. Review affordability and supporting evidence."
+            else:
+                decision_text, decision_class = "Elevated risk signal", "risk"
+                explanation = "The model assigns a lower probability to the creditworthy class."
+            st.markdown(
+                f'<div class="result-card"><div class="metric-label">DECISION SUPPORT INDICATOR</div>'
+                f'<h2 style="color:{NAVY};margin:12px 0;">{decision_text}</h2>'
+                f'<span class="pill {decision_class}">Decision support only</span>'
+                f'<p class="subtle" style="margin-top:12px;">{explanation}</p></div>',
+                unsafe_allow_html=True,
+            )
+
+        st.markdown("#### Applicant affordability snapshot")
+        r = result["row"]
+        net_after_expenses = r["monthly_net_income_ngn"] + r["other_monthly_income_ngn"] - r["monthly_living_expenses_ngn"]
+        x1, x2, x3, x4 = st.columns(4)
+        with x1:
+            st.metric("Monthly income", naira(r["monthly_net_income_ngn"] + r["other_monthly_income_ngn"]))
+        with x2:
+            st.metric("Monthly expenses", naira(r["monthly_living_expenses_ngn"]))
+        with x3:
+            st.metric("Existing debt / income", f"{r['debt_to_income_ratio']:.1%}")
+        with x4:
+            st.metric("Income after expenses", naira(net_after_expenses))
+
+        st.progress(float(np.clip(result["p_creditworthy"], 0, 1)))
+        st.caption(
+            "Probability shown is the fitted model's class probability. The notebook uses "
+            "RandomUnderSampler before fitting, so this probability should not be interpreted "
+            "as a calibrated real-world probability of repayment."
+        )
+
+        report = pd.DataFrame([{
+            "credit_score_illustrative": result["credit_score"],
+            "score_band_illustrative": result["band"],
+            "model_probability_creditworthy": round(result["p_creditworthy"], 4),
+            "model_probability_default_proxy": round(result["p_default"], 4),
+            **r,
+        }])
+        st.download_button(
+            "⬇️ Download applicant assessment",
+            data=report.to_csv(index=False).encode("utf-8"),
+            file_name="credinaija_applicant_assessment.csv",
+            mime="text/csv",
+        )
+        st.warning(
+            "No automated approval or rejection is made. The score bands and decision-support "
+            "labels are illustrative. Use human review, fair-lending controls and independently "
+            "validated, representative data before any operational use."
+        )
+
+elif page == "About the model":
+    st.markdown('<div class="section-title">Model information & governance</div>', unsafe_allow_html=True)
+    st.markdown(
+        """
+        <div class="metric-card">
+          <h3 style="color:#10243A;margin-top:0;">Model reflected in the uploaded notebook</h3>
+          <p class="subtle">Logistic Regression inside a scikit-learn Pipeline. The pipeline includes
+          numeric median imputation and standardisation, plus categorical most-frequent imputation
+          and ordinal encoding with unknown categories handled as -1.</p>
+          <p class="subtle"><b>Target:</b> <code>creditworthy</code> — 1 represents creditworthy and
+          0 represents not creditworthy.</p>
+          <p class="subtle"><b>Training approach:</b> 70/30 train-test split, followed by
+          RandomUnderSampler on the training partition only.</p>
+          <p class="subtle"><b>Excluded columns:</b> <code>default_probability_simulated</code>,
+          <code>default_within_12_months</code> and <code>creditworthy</code>.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown("#### Model deployment checklist")
+    checklist = [
+        "Export the fitted `lr_pipeline` from Databricks as a Joblib artifact.",
+        "Keep the exact feature names and data types used during model training.",
+        "Validate probability calibration on a representative, untouched sample.",
+        "Assess false approvals and false declines at an agreed operating threshold.",
+        "Test for disparate impact and document lawful, relevant feature use.",
+        "Add authentication, access controls, audit logs and data-retention safeguards before production.",
+    ]
+    for item in checklist:
+        st.markdown(f"- {item}")
+    st.warning(
+        "This notebook uses synthetic customer data. Model performance on synthetic data does not "
+        "establish performance on real Nigerian borrowers. Do not deploy for live lending decisions "
+        "without representative validation, governance, security and regulatory review."
+    )
+
+st.markdown(
+    '<div class="footer">© CrediNaija Technologies Limited · Credit intelligence demonstration · '
+    'Built for responsible decision support</div>',
+    unsafe_allow_html=True,
+)
