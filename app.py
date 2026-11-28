@@ -44,16 +44,16 @@ MODEL_CANDIDATES = [
     ROOT / "models" / "credinaija_lr_pipeline.joblib",
 ]
 
-NAVY = "#10243A"
-NAVY_2 = "#173651"
-TEAL = "#13B8A6"
-MINT = "#DDF7F2"
-INK = "#172B3A"
-MUTED = "#66788A"
-BG = "#F4F7FA"
-WHITE = "#FFFFFF"
-AMBER = "#F4B544"
-RED = "#D95D5D"
+NAVY = "#071321"
+NAVY_2 = "#142A40"
+TEAL = "#19D3C5"
+MINT = "#153B3B"
+INK = "#F1F6FC"
+MUTED = "#B5C4D3"
+BG = "#091421"
+WHITE = "#14263A"
+AMBER = "#FFC857"
+RED = "#FF7777"
 
 st.markdown(
     f"""
@@ -106,6 +106,68 @@ st.markdown(
         border-radius: 18px; box-shadow: 0 4px 18px rgba(20,45,65,.04);
     }}
     .footer {{ color: #8291A0; font-size: .75rem; text-align:center; padding: 22px 0 4px; }}
+
+    /* High-contrast dark fintech interface */
+    .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {{
+        background: {BG} !important; color: {INK} !important;
+    }}
+    [data-testid="stHeader"] {{ background: rgba(9,20,33,.96) !important; }}
+    [data-testid="stSidebar"] {{ background: #06101D !important; border-right: 1px solid #263B50; }}
+    [data-testid="stSidebar"] * {{ color: #EAF2FA !important; }}
+    .metric-card, .result-card, div[data-testid="stForm"] {{
+        background: #14263A !important; color: #F1F6FC !important;
+        border: 1px solid #2B435B !important;
+        box-shadow: 0 8px 24px rgba(0,0,0,.22) !important;
+    }}
+    .metric-label, .metric-note, .subtle, .stCaption, small {{
+        color: #B9C9D8 !important;
+    }}
+    .metric-value, .score, .section-title,
+    [data-testid="stMetricValue"], [data-testid="stMetricLabel"] {{
+        color: #F5FAFF !important;
+    }}
+    h1, h2, h3, h4, p, label, .stMarkdown, [data-testid="stWidgetLabel"] {{
+        color: #EDF4FB;
+    }}
+    .stTextInput input, .stNumberInput input, .stTextArea textarea,
+    [data-baseweb="select"] > div, [data-baseweb="input"] > div,
+    [data-baseweb="textarea"] > div {{
+        background: #1B3047 !important; color: #FFFFFF !important;
+        border: 1px solid #49627A !important; border-radius: 9px !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+    }}
+    [data-baseweb="select"] span, [data-baseweb="select"] div,
+    [data-baseweb="popover"], [role="listbox"], [role="option"] {{
+        color: #F5FAFF !important;
+    }}
+    [data-baseweb="popover"], [role="listbox"] {{
+        background: #172B40 !important; border: 1px solid #49627A !important;
+    }}
+    [role="option"]:hover {{ background: #25445F !important; }}
+    input, textarea {{ caret-color: #19D3C5 !important; }}
+    [data-testid="stAlert"] {{
+        background: #182C41 !important; color: #F5FAFF !important;
+        border: 1px solid #38536D !important;
+    }}
+    [data-testid="stDataFrame"], [data-testid="stTable"] {{
+        background: #14263A !important;
+    }}
+    .stProgress > div > div {{ background: #19D3C5 !important; }}
+    div.stButton > button, div.stFormSubmitButton > button,
+    [data-testid="stDownloadButton"] button {{
+        background: #19BFAF !important; color: #061521 !important;
+        font-weight: 800 !important; border: 1px solid #40E0D0 !important;
+    }}
+    div.stButton > button:hover, div.stFormSubmitButton > button:hover,
+    [data-testid="stDownloadButton"] button:hover {{
+        background: #43E2D3 !important; color: #061521 !important;
+    }}
+    .good {{ background:#174B3A !important; color:#9AF0C5 !important; }}
+    .watch {{ background:#51401C !important; color:#FFD98A !important; }}
+    .risk {{ background:#512B32 !important; color:#FFB4B4 !important; }}
+    hr {{ border-color: #2A4056 !important; }}
+    .footer {{ color: #9FB1C2 !important; }}
+
     </style>
     """,
     unsafe_allow_html=True,
